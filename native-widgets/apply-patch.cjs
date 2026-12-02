@@ -217,6 +217,40 @@ if (fs.existsSync(mainAct)) {
   }
 }
 
+// ---- 3d: 硬件返回键页面内返回 ----
+// r⑮：之前远端 apply-patch 里这段丢失，导致 Capacitor 默认直接 finish()，
+// 计划-打印等二级页面按返回键直接回手机桌面。恢复为：先问 window.__onHwBack()，
+// 只有根页面且无弹窗（返回 'exit'）才真正退出。
+if (fs.existsSync(mainAct)) {
+  let m = fs.readFileSync(mainAct, 'utf8');
+  if (!m.includes('onBackPressed')) {
+    const backMethod =
+      '\n' +
+      '    @Override\n' +
+      '    public void onBackPressed() {\n' +
+      '        android.webkit.WebView wv = null;\n' +
+      '        try { if (getBridge() != null) wv = getBridge().getWebView(); } catch (Exception ignore) {}\n' +
+      '        if (wv == null) {\n' +
+      '            try { wv = findWebView(getWindow().getDecorView().getRootView()); } catch (Exception ignore) {}\n' +
+      '        }\n' +
+      '        if (wv != null) {\n' +
+      '            wv.evaluateJavascript("window.__onHwBack ? window.__onHwBack() : \\"exit\\"", value -> {\n' +
+      '                if (value == null || value.contains("exit")) { MainActivity.this.realBack(); }\n' +
+      '            });\n' +
+      '        } else {\n' +
+      '            super.onBackPressed();\n' +
+      '        }\n' +
+      '    }\n' +
+      '    public void realBack() { super.onBackPressed(); }\n';
+    const ci3 = m.lastIndexOf('}');
+    m = m.slice(0, ci3) + backMethod + m.slice(ci3);
+    fs.writeFileSync(mainAct, m);
+    log('patched MainActivity.java (硬件返回键 → JS window.__onHwBack)');
+  } else {
+    log('MainActivity.java already patched for onBackPressed');
+  }
+}
+
 // ---- 4: AndroidManifest ----
 const mf = path.join(ANDROID, 'app', 'src', 'main', 'AndroidManifest.xml');
 if (fs.existsSync(mf)) {
