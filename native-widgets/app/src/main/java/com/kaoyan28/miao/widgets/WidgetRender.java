@@ -34,11 +34,10 @@ public final class WidgetRender {
     public static final String T_MATH = "math";
     public static final String T_MAJP = "majorPoints";
     public static final String T_MAJQ = "majorQuiz";
-    // v1.53r⑲：倒数日组件（分别显示 1 / 2 / 4 / 8 个倒数日，2×2 / 4×2 / 4×3 / 4×3 两列四行）
+    // v1.53r㉒：倒数日组件（分别显示 1 / 2 / 4 个倒数日，2×2 / 4×2 / 4×3）
     public static final String T_CD1 = "cd1";
     public static final String T_CD2 = "cd2";
     public static final String T_CD4 = "cd4";
-    public static final String T_CD8 = "cd8";
 
     // ---- 各组件点 🐱 后跳转到的 App 页面（与网页 index.html 的 data-page 一致）----
     public static final String PAGE_PLAN = "plan";
@@ -72,7 +71,6 @@ public final class WidgetRender {
         refreshOne(ctx, T_CD1);
         refreshOne(ctx, T_CD2);
         refreshOne(ctx, T_CD4);
-        refreshOne(ctx, T_CD8);
     }
 
     public static void refreshOne(Context ctx, String type) {
@@ -162,7 +160,6 @@ public final class WidgetRender {
             case T_CD1: return Countdown1Widget.class;
             case T_CD2: return Countdown2Widget.class;
             case T_CD4: return Countdown4Widget.class;
-            case T_CD8: return Countdown8Widget.class;
             default: return PlanWidget.class;
         }
     }
@@ -187,7 +184,6 @@ public final class WidgetRender {
                 case T_CD1: return renderCountdown(ctx, snap, day, 1);
                 case T_CD2: return renderCountdown(ctx, snap, day, 2);
                 case T_CD4: return renderCountdown(ctx, snap, day, 4);
-                case T_CD8: return renderCountdown(ctx, snap, day, 8);
                 default: return empty(ctx, type, "未知组件");
             }
         } catch (Exception e) {
@@ -265,7 +261,6 @@ public final class WidgetRender {
             case T_CD1: return PAGE_PLAN;
             case T_CD2: return PAGE_PLAN;
             case T_CD4: return PAGE_PLAN;
-            case T_CD8: return PAGE_PLAN;
             default: return PAGE_PLAN;
         }
     }
@@ -320,7 +315,6 @@ public final class WidgetRender {
             case T_CD1: return R.layout.widget_cd1;
             case T_CD2: return R.layout.widget_cd2;
             case T_CD4: return R.layout.widget_cd4;
-            case T_CD8: return R.layout.widget_cd8;
             default: return R.layout.widget_plan;
         }
     }
@@ -337,7 +331,6 @@ public final class WidgetRender {
             case T_CD1: return "倒数日";
             case T_CD2: return "倒数日";
             case T_CD4: return "倒数日";
-            case T_CD8: return "倒数日";
             default: return "今日计划";
         }
     }
@@ -634,7 +627,7 @@ public final class WidgetRender {
     //  v1.53r⑲ 倒数日组件（1 / 2 / 4 / 8 个）
     // ============================================================
     /**
-     * 倒数日组件。数据来自快照 day.cdWidgets.cd1 / cd2 / cd4 / cd8（网页端按用户选择算好，
+     * 倒数日组件。数据来自快照 day.cdWidgets.cd1 / cd2 / cd4（网页端按用户选择算好，
      * 天数已按该组件对应日期算过），原生端只负责排版。
      */
     /** 填充一行倒数日（整宽或半宽共用同一套 id）。 */
@@ -665,14 +658,14 @@ public final class WidgetRender {
     }
 
     static RemoteViews renderCountdown(Context ctx, JSONObject snap, JSONObject day, int n) {
-        String type = (n == 1) ? T_CD1 : (n == 2) ? T_CD2 : (n == 4) ? T_CD4 : T_CD8;
+        String type = (n == 1) ? T_CD1 : (n == 2) ? T_CD2 : T_CD4;
         RemoteViews rv = new RemoteViews(ctx.getPackageName(), layoutFor(type));
         setHeader(rv, titleFor(type));
         JSONObject cw = (day != null) ? day.optJSONObject("cdWidgets") : null;
         if (cw == null && snap != null) cw = snap.optJSONObject("cdWidgets");
         JSONArray arr = null;
         if (cw != null) {
-            JSONArray a = cw.optJSONArray((n == 1) ? "cd1" : (n == 2) ? "cd2" : (n == 4) ? "cd4" : "cd8");
+            JSONArray a = cw.optJSONArray((n == 1) ? "cd1" : (n == 2) ? "cd2" : "cd4");
             if (a != null && a.length() > 0) arr = a;
         }
         if (arr == null || arr.length() == 0) {
@@ -696,26 +689,12 @@ public final class WidgetRender {
             // 圆角底色：圆角 drawable 替代 setBackgroundColor 直角块
             rv.setInt(R.id.w_body, "setBackgroundResource", cdBgRes(it.optLong("bg", 0xFFEAF5EDL)));
         } else {
-            // 2 / 4 / 8 个：逐行 addView（集合视图之外的多行做法；RemoteViews.addView 自 API 11 起支持）
+            // 2 / 4 个：逐行 addView（集合视图之外的多行做法；RemoteViews.addView 自 API 11 起支持）
             try { rv.removeAllViews(R.id.w_body); } catch (Exception ignore) {}
-            if (n == 8) {
-                // 8 个：两列四行，每行是一个 pair 容器，左右各塞一个半宽倒数日
-                for (int i = 0; i < arr.length() && i < 8; i += 2) {
-                    RemoteViews pair = new RemoteViews(ctx.getPackageName(), R.layout.widget_cd_pair);
-                    JSONObject left = arr.optJSONObject(i);
-                    if (left != null) { try { pair.addView(R.id.cd_slot_left, cdItemRow(ctx, left, go, true)); } catch (Exception ignore) {} }
-                    if (i + 1 < arr.length()) {
-                        JSONObject right = arr.optJSONObject(i + 1);
-                        if (right != null) { try { pair.addView(R.id.cd_slot_right, cdItemRow(ctx, right, go, true)); } catch (Exception ignore) {} }
-                    }
-                    try { rv.addView(R.id.w_body, pair); } catch (Exception ignore) {}
-                }
-            } else {
-                for (int i = 0; i < arr.length() && i < n; i++) {
-                    JSONObject it = arr.optJSONObject(i);
-                    if (it == null) continue;
-                    try { rv.addView(R.id.w_body, cdItemRow(ctx, it, go, false)); } catch (Exception ignore) {}
-                }
+            for (int i = 0; i < arr.length() && i < n; i++) {
+                JSONObject it = arr.optJSONObject(i);
+                if (it == null) continue;
+                try { rv.addView(R.id.w_body, cdItemRow(ctx, it, go, false)); } catch (Exception ignore) {}
             }
             rv.setOnClickPendingIntent(R.id.w_body, go);
         }

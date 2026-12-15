@@ -45,7 +45,7 @@ jobs:
       - name: 生成应用图标（猫咪图标）
         run: npx @capacitor/assets generate --android
 
-      - name: 注入原生桌面小组件（11 个 App Widget）
+      - name: 注入原生桌面小组件（10 个 App Widget）
         run: node native-widgets/apply-patch.cjs
 
       # 自检：把「网页资源是否为最新版 / 原生组件代码是否注入成功」打印到构建日志，
