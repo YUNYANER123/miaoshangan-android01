@@ -34,10 +34,11 @@ public final class WidgetRender {
     public static final String T_MATH = "math";
     public static final String T_MAJP = "majorPoints";
     public static final String T_MAJQ = "majorQuiz";
-    // v1.53m③：倒数日组件（分别显示 1 / 2 / 4 个倒数日，2×2 / 4×2 / 4×3）
+    // v1.53r⑲：倒数日组件（分别显示 1 / 2 / 4 / 8 个倒数日，2×2 / 4×2 / 4×3 / 4×3 两列四行）
     public static final String T_CD1 = "cd1";
     public static final String T_CD2 = "cd2";
     public static final String T_CD4 = "cd4";
+    public static final String T_CD8 = "cd8";
 
     // ---- 各组件点 🐱 后跳转到的 App 页面（与网页 index.html 的 data-page 一致）----
     public static final String PAGE_PLAN = "plan";
@@ -71,6 +72,7 @@ public final class WidgetRender {
         refreshOne(ctx, T_CD1);
         refreshOne(ctx, T_CD2);
         refreshOne(ctx, T_CD4);
+        refreshOne(ctx, T_CD8);
     }
 
     public static void refreshOne(Context ctx, String type) {
@@ -160,6 +162,7 @@ public final class WidgetRender {
             case T_CD1: return Countdown1Widget.class;
             case T_CD2: return Countdown2Widget.class;
             case T_CD4: return Countdown4Widget.class;
+            case T_CD8: return Countdown8Widget.class;
             default: return PlanWidget.class;
         }
     }
@@ -184,6 +187,7 @@ public final class WidgetRender {
                 case T_CD1: return renderCountdown(ctx, snap, day, 1);
                 case T_CD2: return renderCountdown(ctx, snap, day, 2);
                 case T_CD4: return renderCountdown(ctx, snap, day, 4);
+                case T_CD8: return renderCountdown(ctx, snap, day, 8);
                 default: return empty(ctx, type, "未知组件");
             }
         } catch (Exception e) {
@@ -261,6 +265,7 @@ public final class WidgetRender {
             case T_CD1: return PAGE_PLAN;
             case T_CD2: return PAGE_PLAN;
             case T_CD4: return PAGE_PLAN;
+            case T_CD8: return PAGE_PLAN;
             default: return PAGE_PLAN;
         }
     }
@@ -315,6 +320,7 @@ public final class WidgetRender {
             case T_CD1: return R.layout.widget_cd1;
             case T_CD2: return R.layout.widget_cd2;
             case T_CD4: return R.layout.widget_cd4;
+            case T_CD8: return R.layout.widget_cd8;
             default: return R.layout.widget_plan;
         }
     }
@@ -331,6 +337,7 @@ public final class WidgetRender {
             case T_CD1: return "倒数日";
             case T_CD2: return "倒数日";
             case T_CD4: return "倒数日";
+            case T_CD8: return "倒数日";
             default: return "今日计划";
         }
     }
@@ -624,12 +631,28 @@ public final class WidgetRender {
     }
 
     // ============================================================
-    //  v1.53m③ 倒数日组件（1 / 2 / 4 个）
+    //  v1.53r⑲ 倒数日组件（1 / 2 / 4 / 8 个）
     // ============================================================
     /**
-     * 倒数日组件。数据来自快照 day.cdWidgets.cd1 / cd2 / cd4（网页端按用户选择算好，
+     * 倒数日组件。数据来自快照 day.cdWidgets.cd1 / cd2 / cd4 / cd8（网页端按用户选择算好，
      * 天数已按该组件对应日期算过），原生端只负责排版。
      */
+    /** 填充一行倒数日（整宽或半宽共用同一套 id）。 */
+    static RemoteViews cdItemRow(Context ctx, JSONObject it, PendingIntent go, boolean half) {
+        RemoteViews row = new RemoteViews(ctx.getPackageName(), half ? R.layout.widget_cd_half_row : R.layout.widget_cd_row);
+        row.setTextViewText(R.id.cd_icon, it.optString("icon", "\u23F3"));
+        row.setTextViewText(R.id.cd_name, it.optString("name", ""));
+        row.setTextViewText(R.id.cd_sub, it.optString("sub", ""));
+        row.setTextViewText(R.id.cd_dnum, it.optString("dnum", "\u2014"));
+        row.setTextViewText(R.id.cd_dunit, it.optString("dunit", ""));
+        row.setTextColor(R.id.cd_name, C_TITLE);
+        row.setTextColor(R.id.cd_sub, C_MUTED);
+        row.setTextColor(R.id.cd_dnum, C_ACCENT);
+        row.setTextColor(R.id.cd_dunit, C_MUTED);
+        row.setInt(R.id.cd_row_root, "setBackgroundResource", cdBgRes(it.optLong("bg", 0xFFEAF5EDL)));
+        row.setOnClickPendingIntent(R.id.cd_row_root, go);
+        return row;
+    }
     // v1.53n：倒数日四类底色 → 圆角 drawable。RemoteViews 直接 setBackgroundColor 会把内部块画成
     // 直角纯色块、盖住外层 widget_bg 的圆角；改用 setBackgroundResource(圆角 shape) 才能让四角真正变圆。
     static int cdBgRes(long bg) {
@@ -642,14 +665,14 @@ public final class WidgetRender {
     }
 
     static RemoteViews renderCountdown(Context ctx, JSONObject snap, JSONObject day, int n) {
-        String type = (n == 1) ? T_CD1 : (n == 2) ? T_CD2 : T_CD4;
+        String type = (n == 1) ? T_CD1 : (n == 2) ? T_CD2 : (n == 4) ? T_CD4 : T_CD8;
         RemoteViews rv = new RemoteViews(ctx.getPackageName(), layoutFor(type));
         setHeader(rv, titleFor(type));
         JSONObject cw = (day != null) ? day.optJSONObject("cdWidgets") : null;
         if (cw == null && snap != null) cw = snap.optJSONObject("cdWidgets");
         JSONArray arr = null;
         if (cw != null) {
-            JSONArray a = cw.optJSONArray((n == 1) ? "cd1" : (n == 2) ? "cd2" : "cd4");
+            JSONArray a = cw.optJSONArray((n == 1) ? "cd1" : (n == 2) ? "cd2" : (n == 4) ? "cd4" : "cd8");
             if (a != null && a.length() > 0) arr = a;
         }
         if (arr == null || arr.length() == 0) {
@@ -673,25 +696,26 @@ public final class WidgetRender {
             // 圆角底色：圆角 drawable 替代 setBackgroundColor 直角块
             rv.setInt(R.id.w_body, "setBackgroundResource", cdBgRes(it.optLong("bg", 0xFFEAF5EDL)));
         } else {
-            // 2 / 4 个：逐行 addView（集合视图之外的多行做法；RemoteViews.addView 自 API 11 起支持）
+            // 2 / 4 / 8 个：逐行 addView（集合视图之外的多行做法；RemoteViews.addView 自 API 11 起支持）
             try { rv.removeAllViews(R.id.w_body); } catch (Exception ignore) {}
-            for (int i = 0; i < arr.length() && i < n; i++) {
-                JSONObject it = arr.optJSONObject(i);
-                if (it == null) continue;
-                RemoteViews row = new RemoteViews(ctx.getPackageName(), R.layout.widget_cd_row);
-                row.setTextViewText(R.id.cd_icon, it.optString("icon", "\u23F3"));
-                row.setTextViewText(R.id.cd_name, it.optString("name", ""));
-                row.setTextViewText(R.id.cd_sub, it.optString("sub", ""));
-                row.setTextViewText(R.id.cd_dnum, it.optString("dnum", "\u2014"));
-                row.setTextViewText(R.id.cd_dunit, it.optString("dunit", ""));
-                row.setTextColor(R.id.cd_name, C_TITLE);
-                row.setTextColor(R.id.cd_sub, C_MUTED);
-                row.setTextColor(R.id.cd_dnum, C_ACCENT);
-                row.setTextColor(R.id.cd_dunit, C_MUTED);
-                // v1.53n：每行独立圆角底色（四类），替代 setBackgroundColor 直角块
-                row.setInt(R.id.cd_row_root, "setBackgroundResource", cdBgRes(it.optLong("bg", 0xFFEAF5EDL)));
-                row.setOnClickPendingIntent(R.id.cd_row_root, go);
-                try { rv.addView(R.id.w_body, row); } catch (Exception ignore) {}
+            if (n == 8) {
+                // 8 个：两列四行，每行是一个 pair 容器，左右各塞一个半宽倒数日
+                for (int i = 0; i < arr.length() && i < 8; i += 2) {
+                    RemoteViews pair = new RemoteViews(ctx.getPackageName(), R.layout.widget_cd_pair);
+                    JSONObject left = arr.optJSONObject(i);
+                    if (left != null) { try { pair.addView(R.id.cd_slot_left, cdItemRow(ctx, left, go, true)); } catch (Exception ignore) {} }
+                    if (i + 1 < arr.length()) {
+                        JSONObject right = arr.optJSONObject(i + 1);
+                        if (right != null) { try { pair.addView(R.id.cd_slot_right, cdItemRow(ctx, right, go, true)); } catch (Exception ignore) {} }
+                    }
+                    try { rv.addView(R.id.w_body, pair); } catch (Exception ignore) {}
+                }
+            } else {
+                for (int i = 0; i < arr.length() && i < n; i++) {
+                    JSONObject it = arr.optJSONObject(i);
+                    if (it == null) continue;
+                    try { rv.addView(R.id.w_body, cdItemRow(ctx, it, go, false)); } catch (Exception ignore) {}
+                }
             }
             rv.setOnClickPendingIntent(R.id.w_body, go);
         }

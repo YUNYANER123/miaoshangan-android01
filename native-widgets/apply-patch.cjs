@@ -278,6 +278,11 @@ if (fs.existsSync(mf)) {
       ['MathWidget', 'widget_math', '数学今日题'],
       ['MajorPointsWidget', 'widget_major_points', '专业课知识点'],
       ['MajorQuizWidget', 'widget_major_quiz', '专业课题目'],
+      // v1.53m③/r⑲：倒数日组件（1 个 2×2 / 2 个 4×2 / 4 个 4×3 / 8 个 4×3 两列四行）
+      ['Countdown1Widget', 'widget_cd1', '倒数日（1 个）'],
+      ['Countdown2Widget', 'widget_cd2', '倒数日（2 个）'],
+      ['Countdown4Widget', 'widget_cd4', '倒数日（4 个）'],
+      ['Countdown8Widget', 'widget_cd8', '倒数日（8 个）'],
     ];
     let block = '\n        <!-- 喵上岸 桌面小组件 -->\n';
     block +=
@@ -302,6 +307,41 @@ if (fs.existsSync(mf)) {
     log('patched AndroidManifest.xml (added widget receivers)');
   } else {
     log('AndroidManifest.xml already patched');
+  }
+
+  // ---- 4a: 幂等补齐所有组件 receiver（r⑲：历史版本曾漏掉倒数日 1/2/4 的注册）----
+  // 即使 manifest 里已经有 WidgetActionReceiver，也逐个检查 11 个 AppWidgetProvider，
+  // 缺哪个补哪个，保证老工程升级后也能看到新增的倒数日（8 个）组件。
+  {
+    let y = fs.readFileSync(mf, 'utf8');
+    const allWidgets = [
+      ['PlanWidget', 'widget_plan', '今日计划'],
+      ['LifeWidget', 'widget_life', '生活记录'],
+      ['WordsWidget', 'widget_words', '背单词'],
+      ['SpellWidget', 'widget_spell', '随机拼写'],
+      ['MathWidget', 'widget_math', '数学今日题'],
+      ['MajorPointsWidget', 'widget_major_points', '专业课知识点'],
+      ['MajorQuizWidget', 'widget_major_quiz', '专业课题目'],
+      ['Countdown1Widget', 'widget_cd1', '倒数日（1 个）'],
+      ['Countdown2Widget', 'widget_cd2', '倒数日（2 个）'],
+      ['Countdown4Widget', 'widget_cd4', '倒数日（4 个）'],
+      ['Countdown8Widget', 'widget_cd8', '倒数日（8 个）'],
+    ];
+    let added = 0;
+    for (const [cls, res, label] of allWidgets) {
+      if (y.includes('com.kaoyan28.miao.widgets.' + cls)) continue;
+      const block =
+        '        <receiver android:name="com.kaoyan28.miao.widgets.' + cls + '" android:label="' + label + '" android:exported="true">\n' +
+        '            <intent-filter>\n' +
+        '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n' +
+        '            </intent-filter>\n' +
+        '            <meta-data android:name="android.appwidget.provider" android:resource="@xml/' + res + '" />\n' +
+        '        </receiver>\n';
+      y = y.replace('</application>', block + '    </application>');
+      added++;
+    }
+    if (added) { fs.writeFileSync(mf, y); log('patched AndroidManifest.xml (added ' + added + ' missing widget receivers)'); }
+    else log('AndroidManifest.xml already has all widget receivers');
   }
 
   // ---- 4b: RemoteViewsService（ListView 型组件的取数服务）----

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 倒数日（8 个）组件的半宽行：两列四行布局中的一格。id 与 widget_cd_row 保持一致，方便 Java 复用填充逻辑。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/cd_row_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="6dp"
+    android:paddingEnd="6dp"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
+
+    <TextView
+        android:id="@+id/cd_icon"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="⏳"
+        android:textSize="13sp" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingStart="4dp"
+        android:paddingEnd="2dp">
+
+        <TextView
+            android:id="@+id/cd_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text=""
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:textColor="#1E3A5F"
+            android:singleLine="true"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/cd_sub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text=""
+            android:textSize="8.5sp"
+            android:textColor="#6B8299"
+            android:singleLine="true"
+            android:ellipsize="end" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/cd_dnum"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="0"
+        android:textSize="17sp"
+        android:textStyle="bold"
+        android:textColor="#2F80ED"
+        android:gravity="end" />
+
+    <TextView
+        android:id="@+id/cd_dunit"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="天后"
+        android:textSize="8.5sp"
+        android:textColor="#6B8299"
+        android:paddingStart="1dp" />
+</LinearLayout>
