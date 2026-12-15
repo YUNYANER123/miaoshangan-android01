@@ -624,15 +624,15 @@ public final class WidgetRender {
     }
 
     // ============================================================
-    //  v1.53r⑲ 倒数日组件（1 / 2 / 4 / 8 个）
+    //  v1.53r㉒ 倒数日组件（1 / 2 / 4 个）
     // ============================================================
     /**
      * 倒数日组件。数据来自快照 day.cdWidgets.cd1 / cd2 / cd4（网页端按用户选择算好，
      * 天数已按该组件对应日期算过），原生端只负责排版。
      */
-    /** 填充一行倒数日（整宽或半宽共用同一套 id）。 */
-    static RemoteViews cdItemRow(Context ctx, JSONObject it, PendingIntent go, boolean half) {
-        RemoteViews row = new RemoteViews(ctx.getPackageName(), half ? R.layout.widget_cd_half_row : R.layout.widget_cd_row);
+    /** 填充一行倒数日。 */
+    static RemoteViews cdItemRow(Context ctx, JSONObject it, PendingIntent go) {
+        RemoteViews row = new RemoteViews(ctx.getPackageName(), R.layout.widget_cd_row);
         row.setTextViewText(R.id.cd_icon, it.optString("icon", "\u23F3"));
         row.setTextViewText(R.id.cd_name, it.optString("name", ""));
         row.setTextViewText(R.id.cd_sub, it.optString("sub", ""));
@@ -694,7 +694,7 @@ public final class WidgetRender {
             for (int i = 0; i < arr.length() && i < n; i++) {
                 JSONObject it = arr.optJSONObject(i);
                 if (it == null) continue;
-                try { rv.addView(R.id.w_body, cdItemRow(ctx, it, go, false)); } catch (Exception ignore) {}
+                try { rv.addView(R.id.w_body, cdItemRow(ctx, it, go)); } catch (Exception ignore) {}
             }
             rv.setOnClickPendingIntent(R.id.w_body, go);
         }
