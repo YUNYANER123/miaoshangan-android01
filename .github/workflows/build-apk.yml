@@ -103,35 +103,52 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      # 固定签名密钥：第一次运行在仓库内生成 native-widgets/debug.keystore 并写回 main，
-      # 之后所有构建复用同一把密钥 → APK 签名一致 → 可「覆盖安装」无需卸载重装。
-      # 注：用 checkout 注入的令牌推送，并清掉 http.extraheader，避免「URL 内联 token + extraheader」
-      # 两套认证冲突导致 401（密钥写不回仓库就会每次重新生成 → 一直签名冲突）。
-      - name: 准备固定签名密钥（覆盖安装不再报签名冲突）
+      # 固定签名密钥：仓库内必须保存 JKS 格式。Android Gradle Plugin 只接受 JKS，
+      # 旧文件是 PKCS12 时会被静默替换成每次构建随机生成的新 debug.keystore，
+      # 这就是「每次更新都提示签名冲突」的真正原因。
+      # 首次运行生成 JKS 并写回 main；旧 PKCS12 自动原地转换并写回 main。
+      - name: 准备固定签名密钥（JKS，覆盖安装不再报签名冲突）
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           KEY=native-widgets/debug.keystore
+          NEED_PUSH=0
           if [ ! -f "$KEY" ]; then
-            echo "首次运行：生成固定 debug 签名密钥并写回仓库..."
-            keytool -genkeypair -v -keystore "$KEY" -alias androiddebugkey \
+            echo "首次运行：生成固定 JKS debug 签名密钥并写回仓库..."
+            keytool -genkeypair -v -keystore "$KEY" -storetype JKS -alias androiddebugkey \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass android -keypass android \
               -dname "CN=Android Debug,O=Android,C=US"
+            NEED_PUSH=1
+          else
+            MAGIC=$(od -An -tx1 -N4 "$KEY" | tr -d ' \n')
+            if [ "$MAGIC" != "feedfeed" ]; then
+              echo "仓库密钥不是 JKS（magic=$MAGIC），转换为 JKS 并写回仓库..."
+              keytool -importkeystore -noprompt \
+                -srckeystore "$KEY" -srcstoretype PKCS12 -srcstorepass android \
+                -destkeystore "$KEY.jks" -deststoretype JKS \
+                -deststorepass android -destkeypass android \
+                -alias androiddebugkey
+              mv "$KEY.jks" "$KEY"
+              NEED_PUSH=1
+            else
+              echo "仓库内已有 JKS 固定密钥，直接复用。"
+            fi
+          fi
+          if [ "$NEED_PUSH" = "1" ]; then
             git config user.email "ci@miao.local"
             git config user.name "Miao CI"
             git add "$KEY"
-            git commit -m "ci: 新增固定 debug 签名密钥（支持 APK 覆盖安装）"
+            git commit -m "ci: 固定 JKS 签名密钥（修复每次构建换签名）" || true
             # 清掉 checkout 注入的 extraheader，改为在 remote URL 内置令牌，避免「两套认证」冲突
             git config --unset-all http.extraheader || true
             git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/YUNYANER123/miaoshangan-android01.git"
             git push origin HEAD:main
-            echo "已把固定密钥写回 main。"
-          else
-            echo "仓库内已有固定密钥，直接复用。"
+            echo "已把 JKS 密钥写回 main。"
           fi
           mkdir -p "$HOME/.android"
           cp "$KEY" "$HOME/.android/debug.keystore"
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey 2>/dev/null | grep -E 'Alias name|Owner|SHA256:|Valid from' || true
           echo "keystore ready: $(ls -l "$HOME/.android/debug.keystore")"
 
       - name: 构建 debug APK
@@ -145,6 +162,19 @@ jobs:
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk "dist/miao-app-debug-v${VNAME}.apk"
           ls -la dist
+
+      # 防止再次出现「仓库有密钥但 Gradle 自行换钥匙」：直接对比签名证书指纹。
+      - name: 校验 APK 签名与固定密钥一致
+        run: |
+          EXPECTED=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256: *//')
+          ACTUAL=$(keytool -printcert -jarfile "dist/miao-app-debug-v${VNAME}.apk" 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256: *//')
+          echo "EXPECTED_SIGNATURE=$EXPECTED"
+          echo "APK_SIGNATURE=$ACTUAL"
+          if [ -z "$EXPECTED" ] || [ "$EXPECTED" != "$ACTUAL" ]; then
+            echo "::error::APK 签名与固定密钥不一致，禁止发布"
+            exit 1
+          fi
+          echo "SIGNATURE_MATCH_OK"
 
       - name: 上传 APK 产物
         uses: actions/upload-artifact@v4
@@ -177,6 +207,7 @@ jobs:
             文件名已带版本号，下载后请确认文件名与版本号，避免装到旧包。
             在安卓上允许「未知来源」安装即可。
 
-            注意：由于早期版本使用随机签名，已装的旧版需**卸载一次**；
-            之后所有构建共用同一把固定签名密钥，可直接覆盖安装。
+            注意：旧版（含 v1.95 及更早）签名不稳定，请先**卸载一次**当前安装包；
+            从本版本起使用仓库固定的 JKS 签名，后续所有构建可直接覆盖安装。
+            构建时已自动校验 APK 证书指纹与固定密钥一致，避免再次换签名。
           files: dist/*.apk
